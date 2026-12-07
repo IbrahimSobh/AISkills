@@ -34,6 +34,14 @@ The script's measurements for this GIF:
 
 `--offset 6.0` makes the first GIF frame the "done" moment (Final answer lit), so link previews show the finished picture.
 
+### Second example: claim sorter (dark theme)
+
+> /motion-loop-gif how the fact-checker skill sorts claims, dark theme
+
+![Looping GIF of the claim sorter: two claims from a post about the Eiffel Tower pass through a source check (papers, .gov data, news) and drop into Correct / Partial / Incorrect bins with counters, while the opinion "the most beautiful tower in the world" is left out](example-factcheck.gif)
+
+This GIF uses the claim sorter recipe (closest example: `assets/example-sorter.html`). It is 720×900 pixels, 160 frames, 8 seconds per loop, and 0.90 MB. The first frame shows the finished result (1 correct, 1 incorrect, fix offered), so link previews show the full picture.
+
 ## How it works
 1. **Ask once:** content word for word, recipe, size (1080×1080, 1080×1350, or 1200×675), and theme (dark or warm).
 2. **Pick a recipe by the shape of the story** (a pipeline, a checklist, a loop, items sorted into categories, work over time, rich stages, or one number), and avoid repeating the recipe of the previous GIF. Then **pick a motion pattern:** *build, hold, return* (the picture builds, holds with one small moving detail, then returns to empty) or *spotlight walk* (the full picture stays visible while a highlight moves card by card).
