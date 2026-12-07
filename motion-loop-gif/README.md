@@ -4,6 +4,7 @@ Turns your content (a process, a list of steps, a plan, a loop, or a set of numb
 
 ## When to use it
 - You want an animated GIF of a process, numbered steps, a roadmap, an ops cycle, an agent loop such as ReAct, a Gantt plan, or a chart.
+- You want to show items being judged and sorted, for example claims passing a check gate and dropping into Correct / Partial / Incorrect bins with counters.
 - You want a card infographic where a spotlight moves from card to card.
 - You want the loop checked by numbers, not by eye: the script measures that the first and last frames match.
 
@@ -35,7 +36,7 @@ The script's measurements for this GIF:
 
 ## How it works
 1. **Ask once:** content word for word, recipe, size (1080×1080, 1080×1350, or 1200×675), and theme (dark or warm).
-2. **Pick a motion pattern:** *build, hold, return* (the picture builds, holds with one small moving detail, then returns to empty) or *spotlight walk* (the full picture stays visible while a highlight moves card by card).
+2. **Pick a recipe by the shape of the story** (a pipeline, a checklist, a loop, items sorted into categories, work over time, rich stages, or one number), and avoid repeating the recipe of the previous GIF. Then **pick a motion pattern:** *build, hold, return* (the picture builds, holds with one small moving detail, then returns to empty) or *spotlight walk* (the full picture stays visible while a highlight moves card by card).
 3. **Build one HTML file** from the closest example in `assets/`. A single `draw(t)` function draws every moment, with no timers or randomness.
 4. **Render and measure** with `scripts/render_gif.py`.
 5. **Look at the check frames** before delivering.

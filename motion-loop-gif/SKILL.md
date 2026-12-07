@@ -1,6 +1,6 @@
 ---
 name: motion-loop-gif
-description: Make a short, seamless looping motion-graphics GIF from scratch in code (process flow, numbered steps, roadmap, ops cycle, agent loop such as ReAct, Gantt plan, card infographic with a moving spotlight, animated chart, number reveal, kinetic headline) for LinkedIn, X, newsletters or slides. One HTML file driven by window.seek(t), rendered frame-exact by a bundled script, loop seam measured. Use when the user says "animated GIF of my numbers", "animate this process / steps / plan / roadmap", "animated infographic", "motion graphic", "looping GIF", "animate this headline", "make my chart move", "number reveal", "UI animation GIF". Not for animating an existing image or figure (figure-animator, visual-director), SVG mascots or sprite sheets (vector-motion), or long videos with voice.
+description: Make a short, seamless looping motion-graphics GIF from scratch in code (process flow, numbered steps, roadmap, ops cycle, agent loop such as ReAct, claim sorter / triage, Gantt plan, card infographic with a moving spotlight, animated chart, number reveal, kinetic headline) for LinkedIn, X, newsletters or slides. One HTML file driven by window.seek(t), rendered frame-exact by a bundled script, loop seam measured. Use when the user says "animated GIF of my numbers", "animate this process / steps / plan / roadmap", "animated infographic", "motion graphic", "looping GIF", "animate this headline", "make my chart move", "number reveal", "UI animation GIF". Not for animating an existing image or figure (figure-animator, visual-director), SVG mascots or sprite sheets (vector-motion), or long videos with voice.
 ---
 
 # motion-loop-gif
@@ -36,19 +36,34 @@ Every recipe is **one object changing shape or one spotlight moving**, never a f
 | Roadmap / plan | build | `example-roadmap.html` | timeline draws, milestone pins pop, progress fills to a NOW marker that pulses |
 | Ops cycle | build | `example-cycle.html` | nodes on a ring appear, arcs with arrowheads draw; in the hold the highlight laps the ring |
 | Agent loop with exit | build | `example-agent-loop.html` | ReAct-style ring (Thought, Action, Observation); a token laps it N times with an iteration counter, then exits along a "goal met?" arrow to a Final answer card. Use `--offset 6.0` so frame 1 is the "done" moment |
+| Claim sorter / triage | build | `example-sorter.html` | input card with items marked (and non-items marked "left out"); each item travels a dotted path behind a check gate whose stages light up, then drops into a verdict bin (good / warn / bad) whose counter ticks up. Use `--offset 5.6` |
 | Gantt plan | build | `example-gantt.html` | task bars grow staggered; in the hold a "today" line sweeps and fills done work |
 | Chart build | build | `example-chart.html` | bars grow, then a line draws through the tops |
 | Card infographic | spotlight | `example-infographic.html` | spotlight walks 4 to 6 cards, each with its own micro-animation |
 | Number reveal | build | none yet | number counts up (easeOut) to the exact value, label rises |
 | Masked headline | build | none yet | each line slides up from behind a mask, one beat apart |
 
-Copy the closest example file and change content and layout. Do not start from zero.
+**Pick by the shape of the story, not by the word "process".** Almost everything is "a process", so that word alone always leads to the same template. Ask what the content does:
+
+| The story is... | Recipe |
+|---|---|
+| a straight pipeline, A then B then C | Process flow |
+| a checklist that gets done | Numbered steps |
+| a loop that repeats, maybe with an exit | Ops cycle / Agent loop |
+| items judged and routed into categories | Claim sorter |
+| work over time | Roadmap / Gantt |
+| a tool's stages, each with rich content (a prompt, code, a counter) | Card infographic |
+| one number or one result | Number reveal / Chart build |
+
+**Vary.** Do not reuse the recipe of the previous GIF in this conversation unless the user asks for it. If two recipes fit, take the one not used last, and mention the other one in one line.
+
+Copy the example file of the chosen recipe and change content and layout. Do not start from zero.
 
 ## Step 3: Build one HTML file
 
 Canvas recipes: copy `assets/template.html` (or the closest example) and edit CONFIG and `draw(t)`. It has helpers: `bg` (ground + grid), `card` (theme-styled box), `rrect`, `txt`, `partLine`, `arrowHead`, `holdPhase`, `holdAlpha`, `flowDots` (straight path), `flowArc` (arc), `flowAlong` (any path).
 
-**Themes and dots are switches, not rewrites.** Every example reads `?theme=` and `?dots=` from its URL. Use colour roles only (`C.ground`, `C.card`, `C.line`, `C.surface`, `C.ink`, `C.muted`, `C.accent`, `C.accent2`), never raw hex in `draw(t)`, so one scene renders in every theme. The infographic does the same with CSS variables (`:root` = warm, `:root[data-theme="dark"]` = dark).
+**Themes and dots are switches, not rewrites.** Every example reads `?theme=` and `?dots=` from its URL. Use colour roles only (`C.ground`, `C.card`, `C.line`, `C.surface`, `C.ink`, `C.muted`, `C.accent`, `C.accent2`, and `C.good` / `C.warn` / `C.bad` for verdicts and status), never raw hex in `draw(t)`, so one scene renders in every theme. The infographic does the same with CSS variables (`:root` = warm, `:root[data-theme="dark"]` = dark).
 
 **Where dots go (always, unless the user turns them off):** every arrow or connector that shows flow gets dots. Process gaps, step connectors, cycle and agent-loop arcs, exit arrows, the road ahead on a roadmap, infographic connectors. A new scene with a connector and no `flowDots`/`flowArc` call is unfinished. Not on bars, text or charts. Call the flow helpers with `boost` (0..1) to make one connector bigger and brighter while something passes it. They draw nothing when dots are off, except the boosted ones.
 
@@ -102,6 +117,8 @@ Fix, re-render, and only then send the GIF plus the 4.4 s frame. If `RESULT FAIL
 
 - Real logos and photos (company marks, an author photo) come only from files the user gives. Never redraw a logo from memory. Use neutral tiles ("AI", ">_", "MD", a simple globe) instead.
 
+- Paths and connectors start at a card's edge, never inside text: dotted lines over words look broken (seen on the first sorter draft).
+- When moving items cross a row of labels, draw the row as a gate on top so items pass behind it. Items drawn over labels hide them.
 - Idle arrows and connectors use `C.muted`, not `C.line`. `C.line` is for card borders and nearly disappears on the warm paper (seen on the ReAct exit arrow).
 - Thin lines and small pins can fail the excursion check (the warm roadmap scored 1.88). Make them bolder (lines 12 to 14 px, pins 26 px or more). This also reads better at feed size.
 - A sine-based motion is back at zero at its half period, so never measure motion only at the middle frame. The script measures the maximum change.

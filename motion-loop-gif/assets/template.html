@@ -21,10 +21,12 @@ const DURATION = 8;                // seconds, loop length
 const PARAMS = new URLSearchParams(location.search);
 const THEMES = {
   dark: { ground: '#0B0F1A', card: '#151D33', line: '#2A3654', surface: '#243049',
-          ink: '#F2F4F8', muted: '#8A93A6', accent: '#FF7A45', accent2: '#4FC3F7', grid: null },
+          ink: '#F2F4F8', muted: '#8A93A6', accent: '#FF7A45', accent2: '#4FC3F7', grid: null,
+          good: '#5BD18B', warn: '#F5C04A', bad: '#FF6B6B' },
   warm: { ground: '#FAF8F3', card: '#FFFFFF', line: '#E3DED4', surface: '#E6E0D5',
-          ink: '#1A1A1F', muted: '#6E6A63', accent: '#E8641B', accent2: '#2B6CB0', grid: '#EFEBE3' },
-  // add a brand theme here: same 9 roles
+          ink: '#1A1A1F', muted: '#6E6A63', accent: '#E8641B', accent2: '#2B6CB0', grid: '#EFEBE3',
+          good: '#2F9E5B', warn: '#C98A0B', bad: '#D64545' },
+  // add a brand theme here: same 12 roles (good / warn / bad are for verdicts and status)
 };
 const THEME = PARAMS.get('theme') || 'dark';
 const C = THEMES[THEME] || THEMES.dark;
