@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>motion-loop-gif</title>
+<style>
+  /* Fonts: embed as base64 @font-face here if a custom font is given. No network fonts. */
+  html, body { margin: 0; padding: 0; }
+  #stage { position: relative; overflow: hidden; }
+  canvas { display: block; }
+</style>
+</head>
+<body>
+<div id="stage"><canvas id="c"></canvas></div>
+<script>
+// ===== CONFIG (edit) =====
+const W = 1080, H = 1350;          // output size
+const DURATION = 8;                // seconds, loop length
+// Theme and dots can be switched from the URL: scene.html?theme=warm&dots=0
+// (render_gif.py --theme warm --dots 0 does this for you)
+const PARAMS = new URLSearchParams(location.search);
+const THEMES = {
+  dark: { ground: '#0B0F1A', card: '#151D33', line: '#2A3654', surface: '#243049',
+          ink: '#F2F4F8', muted: '#8A93A6', accent: '#FF7A45', accent2: '#4FC3F7', grid: null },
+  warm: { ground: '#FAF8F3', card: '#FFFFFF', line: '#E3DED4', surface: '#E6E0D5',
+          ink: '#1A1A1F', muted: '#6E6A63', accent: '#E8641B', accent2: '#2B6CB0', grid: '#EFEBE3' },
+  // add a brand theme here: same 9 roles
+};
+const THEME = PARAMS.get('theme') || 'dark';
+const C = THEMES[THEME] || THEMES.dark;
+const DOTS = (PARAMS.get('dots') ?? '1') !== '0';   // flowing dots on connectors
+const FONT = '"Inter", "Segoe UI", Arial, sans-serif';
+
+// ===== HELPERS (keep) =====
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const lerp = (a, b, t) => a + (b - a) * t;
+const easeInOut = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+const easeOut = t => 1 - Math.pow(1 - t, 3);
+// progress of time t inside window [a, b], eased
+const seg = (t, a, b, ease = easeInOut) => ease(clamp((t - a) / (b - a)));
+// standard loop envelope: build 0..1 in [inA,inB], hold, return 1..0 in [outA,outB]
+const envelope = (t, inA = 0, inB = 2.2, outA = 6.6, outB = 8) =>
+  seg(t, inA, inB) * (1 - seg(t, outA, outB));
+// stagger: item i of n starts `step` seconds after item i-1
+const stag = (t, i, a, b, step = 0.08) => seg(t, a + i * step, b + i * step);
+// seeded RNG: never use Math.random()
+function rng(seed) { return () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296; }
+
+// ===== DRAW HELPERS (keep) =====
+// call after ctx exists (they read the global ctx)
+const rrect = (x, y, w, h, r) => { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); };
+function txt(s, x, y, size, weight = 400, color = C.ink, align = 'left') {
+  ctx.font = `${weight} ${size}px ${FONT}`; ctx.fillStyle = color;
+  ctx.textAlign = align; ctx.fillText(s, x, y); ctx.textAlign = 'left';
+}
+// line from (x1,y1) toward (x2,y2), drawn to fraction f (0..1); returns the tip
+function partLine(x1, y1, x2, y2, f, color, width = 4) {
+  if (f <= 0) return [x1, y1];
+  const x = lerp(x1, x2, f), y = lerp(y1, y2, f);
+  ctx.strokeStyle = color; ctx.lineWidth = width; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x, y); ctx.stroke(); return [x, y];
+}
+function arrowHead(x, y, ang, color, s = 16) {
+  ctx.fillStyle = color; ctx.beginPath();
+  ctx.moveTo(x, y);
+  ctx.lineTo(x - s * Math.cos(ang - 0.45), y - s * Math.sin(ang - 0.45));
+  ctx.lineTo(x - s * Math.cos(ang + 0.45), y - s * Math.sin(ang + 0.45));
+  ctx.closePath(); ctx.fill();
+}
+// repeating phase 0..1 inside the hold window, `period` seconds per cycle
+const holdPhase = (t, period, a = 2.2) => (((t - a) / period) % 1 + 1) % 1;
+// 0..1 visibility of hold-only life, fades in after a, out before b
+const holdAlpha = (t, a = 2.2, b = 6.6) => seg(t, a, a + 0.3) * (1 - seg(t, b - 0.3, b));
+
+// background: ground colour plus a 44 px grid when the theme has one
+function bg() {
+  ctx.fillStyle = C.ground; ctx.fillRect(0, 0, W, H);
+  if (!C.grid) return;
+  ctx.fillStyle = C.grid;
+  for (let x = 0; x < W; x += 44) ctx.fillRect(x, 0, 1, H);
+  for (let y = 0; y < H; y += 44) ctx.fillRect(0, y, W, 1);
+}
+// card box in theme style (fill card, thin line border)
+function card(x, y, w, h, r = 18, stroke = C.line, lw = 1.5) {
+  rrect(x, y, w, h, r); ctx.fillStyle = C.card; ctx.fill();
+  ctx.lineWidth = lw; ctx.strokeStyle = stroke; ctx.stroke();
+}
+// dots flowing along any path. pointAt(f) returns [x,y] for f in 0..1.
+// period must divide DURATION (1, 2, 4 s for 8 s) so the loop stays seamless.
+// boost 0..1 makes them bigger and brighter (use it at a hand-off). alpha fades the whole set.
+// Does nothing when DOTS is off, unless boost > 0 (then only the hand-off shows).
+function flowAlong(t, pointAt, { n = 3, period = 2, r = 5, color = C.accent, boost = 0, alpha = 1 } = {}) {
+  const base = DOTS ? 0.45 : 0;
+  for (let k = 0; k < n; k++) {
+    const f = ((t / period + k / n) % 1 + 1) % 1;
+    const a = alpha * clamp(f / 0.15) * clamp((1 - f) / 0.15) * lerp(base, 1, boost);
+    if (a <= 0.001) continue;
+    const [x, y] = pointAt(f), rr = r * lerp(0.8, 1.25, boost);
+    ctx.globalAlpha = a * 0.2; ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x, y, rr + 4, 0, 7); ctx.fill();
+    ctx.globalAlpha = a; ctx.beginPath(); ctx.arc(x, y, rr, 0, 7); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+const flowDots = (t, x1, y1, x2, y2, o) => flowAlong(t, f => [lerp(x1, x2, f), lerp(y1, y2, f)], o);
+const flowArc = (t, cx, cy, R, a0, a1, o) => flowAlong(t, f => { const a = lerp(a0, a1, f); return [cx + R * Math.cos(a), cy + R * Math.sin(a)]; }, o);
+
+const cv = document.getElementById('c');
+cv.width = W; cv.height = H;
+document.getElementById('stage').style.cssText += `width:${W}px;height:${H}px`;
+const ctx = cv.getContext('2d', { willReadFrequently: true });
+
+// ===== SCENE (edit): draw(t) must depend ONLY on t =====
+function draw(t) {
+  bg();
+  txt('Ship a skill in 4 steps', 120, 200, 64, 700);
+  txt('Example workflow', 120, 255, 30, 400, C.muted);
+  const rows = [['Grill the idea','Ask until every branch is clear'],['Write SKILL.md','Steps, rules and one example'],['Add scripts','Make the slow parts repeatable'],['Test and package','Run evals, zip it as .skill']];
+  const x = 120, y0 = 400, gapY = 200, r = 38;
+  rows.forEach(([a, b], i) => {
+    const y = y0 + i * gapY;
+    const p = stag(t, i, 0.2, 0.8, 0.4) * (1 - stag(t, 3 - i, 6.6, 7.3, 0.12));
+    // connector to next row
+    if (i < 3) {
+      const c = seg(t, 0.6 + i * 0.4, 1.0 + i * 0.4) * (1 - seg(t, 6.6, 7.2));
+      partLine(x + r, y + r + 10, x + r, y + gapY - 10, c, C.line, 4);
+      const done = seg(t, 2.6 + i * 0.9 + 0.35, 2.6 + i * 0.9 + 0.8) * (1 - seg(t, 6.6, 7.2));
+      partLine(x + r, y + r + 10, x + r, y + gapY - 10, done, C.accent, 4);
+      // flowing dots down the connector, brighter on the step currently being checked
+      const cur = seg(t, 2.6 + (i + 1) * 0.9 - 0.4, 2.6 + (i + 1) * 0.9) * (1 - seg(t, 2.6 + (i + 1) * 0.9 + 0.35, 2.6 + (i + 1) * 0.9 + 0.6));
+      flowDots(t, x + r, y + 2 * r + 16, x + r, y + gapY - 16, { n: 2, period: 1, r: 5, alpha: c, boost: cur });
+    }
+    if (p <= 0) return;
+    const chk = seg(t, 2.6 + i * 0.9, 2.95 + i * 0.9) * (1 - seg(t, 6.6, 7.2));
+    ctx.globalAlpha = p;
+    const dx = (1 - p) * -30;
+    ctx.beginPath(); ctx.arc(x + r + dx, y + r, r, 0, 7);
+    ctx.fillStyle = chk > 0.5 ? C.accent : C.card; ctx.fill(); if (chk <= 0.5) { ctx.lineWidth = 2; ctx.strokeStyle = C.line; ctx.stroke(); }
+    if (chk > 0.5) {
+      // check mark draws on
+      const f = clamp((chk - 0.5) * 2);
+      ctx.strokeStyle = C.ground; ctx.lineWidth = 7; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      ctx.beginPath(); const p1 = [x + 22, y + 40], p2 = [x + 34, y + 52], p3 = [x + 56, y + 27];
+      ctx.moveTo(...p1);
+      if (f < 0.4) ctx.lineTo(lerp(p1[0], p2[0], f / 0.4), lerp(p1[1], p2[1], f / 0.4));
+      else { ctx.lineTo(...p2); const g = (f - 0.4) / 0.6; ctx.lineTo(lerp(p2[0], p3[0], g), lerp(p2[1], p3[1], g)); }
+      ctx.stroke();
+    } else txt(String(i + 1), x + r + dx, y + r + 13, 36, 700, C.ink, 'center');
+    txt(a, x + 2 * r + 40 + dx, y + 30, 46, 700, C.ink);
+    txt(b, x + 2 * r + 40 + dx, y + 78, 30, 400, C.muted);
+    ctx.globalAlpha = 1;
+  });
+}
+
+// ===== CLOCK (keep) =====
+// seek(s) draws the exact frame at s seconds. draw(0) and draw(DURATION) must be identical.
+window.seek = s => draw(clamp(s, 0, DURATION));
+window.DURATION = DURATION; window.W = W; window.H = H;
+window.ready = document.fonts.ready.then(() => { window.seek(0); return true; });
+if (!location.search.includes('render')) {
+  const t0 = performance.now();
+  (function loop() { window.seek(((performance.now() - t0) / 1000) % DURATION); requestAnimationFrame(loop); })();
+}
+</script>
+</body>
+</html>

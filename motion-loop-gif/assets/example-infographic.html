@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>motion-loop-gif: spotlight infographic (DOM)</title>
+<style>
+  /* Themes: ?theme=warm (default here) or ?theme=dark */
+  :root { --ink:#15161A; --muted:#6B6E78; --line:#E4E4E8; --soft:#F3F3F5; --accent:#F26B1D; --paper:#FAFAF7;
+          --card:#FFFFFF; --grid:#EDEDE8; --hl:#FDE6D8; --bar:#E8E8EC; --term:#14151A; --shadow:rgba(20,20,30,.05); }
+  :root[data-theme="dark"] { --ink:#F2F4F8; --muted:#8A93A6; --line:#2A3654; --soft:#1B2340; --accent:#FF7A45; --paper:#0B0F1A;
+          --card:#141B2D; --grid:#121A2A; --hl:#4A2A1C; --bar:#2A3654; --term:#070A12; --shadow:rgba(0,0,0,.3); }
+  html, body { margin:0; padding:0; background:var(--paper); }
+  #stage { position:relative; width:1080px; height:1350px; overflow:hidden;
+    font-family:"Inter","Segoe UI",Arial,sans-serif; color:var(--ink);
+    background-color:var(--paper);
+    background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);
+    background-size:44px 44px; }
+  .abs { position:absolute; }
+  .title { left:0; width:1080px; text-align:center; font-weight:800; font-size:80px; line-height:92px; letter-spacing:-2.5px; }
+  .sub { left:0; width:1080px; text-align:center; font-size:26px; color:var(--muted); }
+  .card { background:var(--card); border:1.5px solid var(--line); border-radius:26px; box-shadow:0 2px 10px var(--shadow); box-sizing:border-box; padding:26px 30px; }
+  .ring { position:absolute; inset:-2px; border:3px solid var(--accent); border-radius:27px; opacity:0; pointer-events:none; }
+  .hd { display:flex; align-items:center; gap:14px; font-weight:700; font-size:32px; }
+  .badge { position:relative; width:36px; height:36px; border-radius:50%; background:var(--ink); color:var(--paper); font-size:20px; font-weight:700; display:flex; align-items:center; justify-content:center; }
+  .badge i { position:absolute; inset:0; border-radius:50%; background:var(--accent); opacity:0; }
+  .badge b { position:relative; }
+  .desc { font-size:21px; line-height:30px; color:var(--muted); margin-top:10px; }
+  .input { margin-top:18px; background:var(--soft); border:1.5px solid var(--line); border-radius:18px; height:118px; padding:18px 20px; box-sizing:border-box; font-size:21px; line-height:30px; position:relative; }
+  .send { position:absolute; right:16px; bottom:14px; width:40px; height:40px; border-radius:50%; background:var(--accent); color:#fff; font-size:24px; display:flex; align-items:center; justify-content:center; }
+  .caret { display:inline-block; width:2px; height:26px; background:var(--ink); vertical-align:-4px; margin-left:2px; }
+  .code { margin-top:16px; border:1.5px solid var(--line); border-radius:14px; overflow:hidden; font-family:"JetBrains Mono","DejaVu Sans Mono",monospace; font-size:19px; }
+  .code .bar { background:var(--soft); color:var(--muted); font-size:15px; padding:6px 14px; }
+  .code .ln { padding:3px 14px; white-space:pre; position:relative; }
+  .code .ln i { position:absolute; inset:0; background:var(--hl); opacity:0; }
+  .code .ln span { position:relative; }
+  .k { color:var(--accent); font-weight:700; } .n { color:#A0A3AC; }
+  .big { font-size:60px; font-weight:800; letter-spacing:-2px; }
+  .chips { display:flex; gap:12px; margin-top:14px; }
+  .chip { width:66px; height:74px; border:1.5px solid var(--line); border-radius:10px; background:var(--card); position:relative; box-sizing:border-box; }
+  .chip .t { position:absolute; left:9px; right:9px; top:10px; height:6px; border-radius:3px; background:var(--ink); }
+  .chip .r { position:absolute; left:9px; height:9px; border-radius:3px; background:var(--bar); }
+  .chip .d { position:absolute; width:9px; height:9px; border-radius:50%; background:var(--accent); }
+  .chiplbl { font-family:"DejaVu Sans Mono",monospace; font-size:13px; color:#A0A3AC; text-align:center; margin-top:6px; }
+  .term { margin-top:12px; background:var(--term); border-radius:16px; padding:12px 18px; font-family:"JetBrains Mono","DejaVu Sans Mono",monospace; font-size:19px; color:#E9E9EE; }
+  .pbar { height:10px; border-radius:5px; background:#33343C; margin-top:10px; position:relative; overflow:hidden; }
+  .pbar i { position:absolute; left:0; top:0; bottom:0; background:var(--accent); border-radius:5px; }
+  .tag { width:52px; height:52px; border-radius:14px; background:var(--card); color:var(--ink); border:1.5px solid var(--line); box-shadow:0 2px 8px var(--shadow); display:flex; align-items:center; justify-content:center; font-weight:800; font-size:17px; }
+  .tag.dark { background:var(--term); color:#fff; border-color:var(--line); font-family:"DejaVu Sans Mono",monospace; }
+  .tag.acc { background:var(--accent); color:#fff; border-color:var(--accent); }
+  .dash { border-color:var(--muted); opacity:.55; border-style:dashed; border-width:0; }
+  .dot { position:absolute; width:10px; height:10px; margin:-5px 0 0 -5px; border-radius:50%; background:var(--accent); box-shadow:0 0 0 4px rgba(242,107,29,.18); }
+  .check { display:inline-flex; width:26px; height:26px; border-radius:50%; background:var(--accent); color:#fff; font-size:17px; align-items:center; justify-content:center; vertical-align:-5px; margin-right:8px; }
+  .doc .l { height:8px; border-radius:4px; background:var(--bar); margin:8px 0; }
+  .stat { font-size:22px; line-height:34px; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div class="abs title" style="top:58px">How an AI agent answers</div>
+  <div class="abs title" style="top:150px;color:var(--accent)">in 5 moves</div>
+  <div class="abs sub" style="top:276px">Goal, act, observe, reason, answer. One example run.</div>
+
+  <!-- connectors (dashed lines + travelling dots + tags) -->
+  <div class="abs dash" style="left:480px;top:505px;width:120px;border-top-width:2px"></div>
+  <div class="abs dash" style="left:815px;top:650px;height:110px;border-left-width:2px"></div>
+  <div class="abs dash" style="left:299px;top:1000px;height:90px;border-left-width:2px"></div>
+  <div class="abs dash" style="left:608px;top:1207px;width:120px;border-top-width:2px"></div>
+  <div id="flow"></div>
+  <div class="abs tag acc" id="tag0" style="left:514px;top:479px">AI</div>
+  <div class="abs tag" id="tag1" style="left:790px;top:679px">
+    <svg width="26" height="26" viewBox="0 0 30 30" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="15" cy="15" r="12"/><ellipse cx="15" cy="15" rx="5.5" ry="12"/><path d="M3 15h24M5 9h20M5 21h20"/></svg>
+  </div>
+  <div class="abs tag dark" id="tag2" style="left:274px;top:1019px">&gt;_</div>
+  <div class="abs tag" id="tag3" style="left:642px;top:1181px">MD</div>
+
+  <!-- card 1 -->
+  <div class="abs card" id="c0" style="left:48px;top:360px;width:432px;height:290px">
+    <div class="ring"></div>
+    <div class="hd"><div class="badge"><i></i><b>1</b></div>The goal</div>
+    <div class="desc">One sentence from the user.</div>
+    <div class="input"><span id="typed"></span><span class="caret" id="caret"></span><div class="send">&#8593;</div></div>
+  </div>
+
+  <!-- card 2 -->
+  <div class="abs card" id="c1" style="left:600px;top:360px;width:432px;height:290px">
+    <div class="ring"></div>
+    <div class="hd"><div class="badge"><i></i><b>2</b></div>Act: call a tool</div>
+    <div class="desc">Picks a tool, fills in the args.</div>
+    <div class="code">
+      <div class="bar">&#9679; tool_call.json</div>
+      <div class="ln"><i></i><span><span class="n">1</span>  <span class="k">web_search</span>({</span></div>
+      <div class="ln"><i></i><span><span class="n">2</span>    q: "AI news this week",</span></div>
+      <div class="ln"><i></i><span><span class="n">3</span>    max_results: 12 })</span></div>
+    </div>
+  </div>
+
+  <!-- card 3 -->
+  <div class="abs card" id="c2" style="left:48px;top:760px;width:984px;height:240px">
+    <div class="ring"></div>
+    <div class="hd"><div class="badge"><i></i><b>3</b></div>Observe: 12 sources</div>
+    <div class="desc">The tool result goes back into the context, one source at a time.</div>
+    <div class="abs" style="right:30px;top:20px;text-align:right"><span class="big" id="count">12</span><span style="font-size:22px;color:var(--muted)"> of 12 sources</span></div>
+    <div class="chips" id="chips"></div>
+  </div>
+
+  <!-- card 4 -->
+  <div class="abs card" id="c3" style="left:48px;top:1090px;width:560px;height:235px">
+    <div class="ring"></div>
+    <div class="hd"><div class="badge"><i></i><b>4</b></div>Reason: rank and cut</div>
+    <div class="desc">Keep what matters, drop the rest.</div>
+    <div class="term">
+      <div><span style="color:#8E91A0">$</span> rank --by impact --keep 5</div>
+      <div class="pbar"><i id="pfill" style="width:100%"></i></div>
+      <div style="display:flex;justify-content:space-between;margin-top:10px;font-size:16px;color:#A9ACB8"><span id="plbl">kept 5 of 12</span><span>notes.md</span></div>
+    </div>
+  </div>
+
+  <!-- card 5 -->
+  <div class="abs card" id="c4" style="left:728px;top:1090px;width:304px;height:235px">
+    <div class="ring"></div>
+    <div class="hd"><div class="badge"><i></i><b>5</b></div>The answer</div>
+    <div style="display:flex;gap:18px;margin-top:16px">
+      <div class="doc" style="width:86px">
+        <div class="l" style="background:var(--ink);width:80%"></div>
+        <div class="l bl"></div><div class="l bl" style="width:85%"></div><div class="l bl"></div><div class="l bl" style="width:70%"></div><div class="l bl" style="width:90%"></div>
+      </div>
+      <div class="stat"><b>5</b> bullets<br><b>12</b> sources<br><b>3.4</b> s</div>
+    </div>
+    <div style="margin-top:8px;font-size:21px;font-weight:600" id="done"><span class="check">&#10003;</span>sources cited</div>
+  </div>
+</div>
+<script>
+const DURATION = 8, W = 1080, H = 1350;
+const PARAMS = new URLSearchParams(location.search);
+document.documentElement.dataset.theme = PARAMS.get('theme') || 'warm';
+const DOTS_ON = (PARAMS.get('dots') ?? '1') !== '0';   // dots=0: dots only at hand-offs
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const lerp = (a, b, t) => a + (b - a) * t;
+const easeInOut = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+const seg = (t, a, b, ease = easeInOut) => ease(clamp((t - a) / (b - a)));
+
+// build chips once (static structure)
+const chipsEl = document.getElementById('chips');
+for (let i = 0; i < 12; i++) {
+  const w = document.createElement('div');
+  w.innerHTML = `<div class="chip"><div class="t"></div><div class="r" style="top:24px;right:${14 + (i * 7) % 18}px"></div><div class="r" style="top:40px;right:9px"></div><div class="d" style="left:${12 + (i * 13) % 40}px;top:56px"></div></div><div class="chiplbl">s${String(i + 1).padStart(2, '0')}</div>`;
+  chipsEl.appendChild(w);
+}
+const chips = [...chipsEl.children];
+const $ = id => document.getElementById(id);
+const cards = [0, 1, 2, 3, 4].map(i => $('c' + i));
+const PROMPT = "Summarize this week's AI news in 5 bullets.";
+const codeLines = [...document.querySelectorAll('#c1 .ln i')];
+const docLines = [...document.querySelectorAll('#c4 .bl')];
+// connector geometry: [x1,y1,x2,y2] for the dot path, and tag elements
+const paths = [[482, 506, 598, 506], [816, 652, 816, 758], [300, 1002, 300, 1088], [610, 1208, 726, 1208]];
+// connectors are short (64-80 px), so extend the dot path a little past the tag on each side
+const DOTS = 3;
+const flowEl = document.getElementById('flow');
+const flowDots = paths.map(() => Array.from({ length: DOTS }, () => {
+  const d = document.createElement('div'); d.className = 'dot'; flowEl.appendChild(d); return d; }));
+
+// schedule: card i is in the spotlight during [S(i), S(i)+D]
+const S = i => 0.25 + i * 1.5, D = 1.35;
+
+function draw(t) {
+  for (let i = 0; i < 5; i++) {
+    const a = seg(t, S(i), S(i) + 0.2) * (1 - seg(t, S(i) + D - 0.2, S(i) + D));
+    cards[i].querySelector('.ring').style.opacity = a;
+    cards[i].querySelector('.badge i').style.opacity = a;
+    // micro progress: 1 = rest state (full content); 0..1 while in spotlight
+    const inside = t >= S(i) && t < S(i) + D;
+    const m = inside ? clamp((t - S(i) - 0.1) / (D - 0.45)) : 1;
+    if (i === 0) {
+      $('typed').textContent = PROMPT.slice(0, Math.round(PROMPT.length * m));
+      $('caret').style.opacity = inside ? (Math.floor(t * 4) % 2 ? 1 : 0.15) : 0;
+    }
+    if (i === 1) codeLines.forEach((el, k) => el.style.opacity = inside ? (Math.min(2, Math.floor(m * 3)) === k ? 1 : 0) : 0);
+    if (i === 2) {
+      const n = inside ? Math.max(1, Math.round(12 * m)) : 12;
+      $('count').textContent = n;
+      chips.forEach((c, k) => { c.style.opacity = k < n ? 1 : 0.12; c.style.transform = `translateY(${k === n - 1 && inside && m < 1 ? -4 : 0}px)`; });
+    }
+    if (i === 3) {
+      $('pfill').style.width = (100 * m) + '%';
+      $('plbl').textContent = m < 1 ? `ranking ${Math.max(1, Math.round(12 * m))} of 12` : 'kept 5 of 12';
+    }
+    if (i === 4) {
+      docLines.forEach((el, k) => el.style.opacity = m >= (k + 1) / 6 ? 1 : 0.15);
+      $('done').style.opacity = m >= 0.92 ? 1 : 0.2;
+    }
+  }
+  // flowing dots on every connector (period 2 s divides DURATION 8 s, so the loop is seamless)
+  for (let j = 0; j < 4; j++) {
+    const h0 = S(j) + D - 0.3, h1 = S(j + 1) + 0.15;
+    const boost = seg(t, h0 - 0.2, h0) * (1 - seg(t, h1, h1 + 0.2)); // brighter at hand-off
+    const [x1, y1, x2, y2] = paths[j];
+    flowDots[j].forEach((dot, k) => {
+      const f = ((t / 2 + k / DOTS) % 1 + 1) % 1;
+      const edge = clamp(f / 0.15) * clamp((1 - f) / 0.15);   // fade in/out at the ends
+      dot.style.left = lerp(x1, x2, f) + 'px';
+      dot.style.top = lerp(y1, y2, f) + 'px';
+      dot.style.opacity = edge * lerp(DOTS_ON ? 0.45 : 0, 1, boost);
+      dot.style.transform = `scale(${lerp(0.8, 1.25, boost)})`;
+    });
+    $('tag' + j).style.boxShadow = boost > 0.05 ? `0 0 0 ${4 * boost}px rgba(242,107,29,.35)` : '0 2px 8px var(--shadow)';
+  }
+}
+
+window.seek = s => draw(clamp(s, 0, DURATION));
+window.DURATION = DURATION; window.W = W; window.H = H;
+window.ready = document.fonts.ready.then(() => { window.seek(0); return true; });
+if (!location.search.includes('render')) {
+  const t0 = performance.now();
+  (function loop() { window.seek(((performance.now() - t0) / 1000) % DURATION); requestAnimationFrame(loop); })();
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>motion-loop-gif</title>
+<style>
+  /* Fonts: embed as base64 @font-face here if a custom font is given. No network fonts. */
+  html, body { margin: 0; padding: 0; }
+  #stage { position: relative; overflow: hidden; }
+  canvas { display: block; }
+</style>
+</head>
+<body>
+<div id="stage"><canvas id="c"></canvas></div>
+<script>
+// ===== CONFIG (edit) =====
+const W = 1080, H = 1080;          // output size
+const DURATION = 8;                // seconds, loop length
+// Theme and dots can be switched from the URL: scene.html?theme=warm&dots=0
+// (render_gif.py --theme warm --dots 0 does this for you)
+const PARAMS = new URLSearchParams(location.search);
+const THEMES = {
+  dark: { ground: '#0B0F1A', card: '#151D33', line: '#2A3654', surface: '#243049',
+          ink: '#F2F4F8', muted: '#8A93A6', accent: '#FF7A45', accent2: '#4FC3F7', grid: null },
+  warm: { ground: '#FAF8F3', card: '#FFFFFF', line: '#E3DED4', surface: '#E6E0D5',
+          ink: '#1A1A1F', muted: '#6E6A63', accent: '#E8641B', accent2: '#2B6CB0', grid: '#EFEBE3' },
+  // add a brand theme here: same 9 roles
+};
+const THEME = PARAMS.get('theme') || 'dark';
+const C = THEMES[THEME] || THEMES.dark;
+const DOTS = (PARAMS.get('dots') ?? '1') !== '0';   // flowing dots on connectors
+const FONT = '"Inter", "Segoe UI", Arial, sans-serif';
+
+// ===== HELPERS (keep) =====
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const lerp = (a, b, t) => a + (b - a) * t;
+const easeInOut = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+const easeOut = t => 1 - Math.pow(1 - t, 3);
+// progress of time t inside window [a, b], eased
+const seg = (t, a, b, ease = easeInOut) => ease(clamp((t - a) / (b - a)));
+// standard loop envelope: build 0..1 in [inA,inB], hold, return 1..0 in [outA,outB]
+const envelope = (t, inA = 0, inB = 2.2, outA = 6.6, outB = 8) =>
+  seg(t, inA, inB) * (1 - seg(t, outA, outB));
+// stagger: item i of n starts `step` seconds after item i-1
+const stag = (t, i, a, b, step = 0.08) => seg(t, a + i * step, b + i * step);
+// seeded RNG: never use Math.random()
+function rng(seed) { return () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296; }
+
+// ===== DRAW HELPERS (keep) =====
+// call after ctx exists (they read the global ctx)
+const rrect = (x, y, w, h, r) => { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); };
+function txt(s, x, y, size, weight = 400, color = C.ink, align = 'left') {
+  ctx.font = `${weight} ${size}px ${FONT}`; ctx.fillStyle = color;
+  ctx.textAlign = align; ctx.fillText(s, x, y); ctx.textAlign = 'left';
+}
+// line from (x1,y1) toward (x2,y2), drawn to fraction f (0..1); returns the tip
+function partLine(x1, y1, x2, y2, f, color, width = 4) {
+  if (f <= 0) return [x1, y1];
+  const x = lerp(x1, x2, f), y = lerp(y1, y2, f);
+  ctx.strokeStyle = color; ctx.lineWidth = width; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x, y); ctx.stroke(); return [x, y];
+}
+function arrowHead(x, y, ang, color, s = 16) {
+  ctx.fillStyle = color; ctx.beginPath();
+  ctx.moveTo(x, y);
+  ctx.lineTo(x - s * Math.cos(ang - 0.45), y - s * Math.sin(ang - 0.45));
+  ctx.lineTo(x - s * Math.cos(ang + 0.45), y - s * Math.sin(ang + 0.45));
+  ctx.closePath(); ctx.fill();
+}
+// repeating phase 0..1 inside the hold window, `period` seconds per cycle
+const holdPhase = (t, period, a = 2.2) => (((t - a) / period) % 1 + 1) % 1;
+// 0..1 visibility of hold-only life, fades in after a, out before b
+const holdAlpha = (t, a = 2.2, b = 6.6) => seg(t, a, a + 0.3) * (1 - seg(t, b - 0.3, b));
+
+// background: ground colour plus a 44 px grid when the theme has one
+function bg() {
+  ctx.fillStyle = C.ground; ctx.fillRect(0, 0, W, H);
+  if (!C.grid) return;
+  ctx.fillStyle = C.grid;
+  for (let x = 0; x < W; x += 44) ctx.fillRect(x, 0, 1, H);
+  for (let y = 0; y < H; y += 44) ctx.fillRect(0, y, W, 1);
+}
+// card box in theme style (fill card, thin line border)
+function card(x, y, w, h, r = 18, stroke = C.line, lw = 1.5) {
+  rrect(x, y, w, h, r); ctx.fillStyle = C.card; ctx.fill();
+  ctx.lineWidth = lw; ctx.strokeStyle = stroke; ctx.stroke();
+}
+// dots flowing along any path. pointAt(f) returns [x,y] for f in 0..1.
+// period must divide DURATION (1, 2, 4 s for 8 s) so the loop stays seamless.
+// boost 0..1 makes them bigger and brighter (use it at a hand-off). alpha fades the whole set.
+// Does nothing when DOTS is off, unless boost > 0 (then only the hand-off shows).
+function flowAlong(t, pointAt, { n = 3, period = 2, r = 5, color = C.accent, boost = 0, alpha = 1 } = {}) {
+  const base = DOTS ? 0.45 : 0;
+  for (let k = 0; k < n; k++) {
+    const f = ((t / period + k / n) % 1 + 1) % 1;
+    const a = alpha * clamp(f / 0.15) * clamp((1 - f) / 0.15) * lerp(base, 1, boost);
+    if (a <= 0.001) continue;
+    const [x, y] = pointAt(f), rr = r * lerp(0.8, 1.25, boost);
+    ctx.globalAlpha = a * 0.2; ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x, y, rr + 4, 0, 7); ctx.fill();
+    ctx.globalAlpha = a; ctx.beginPath(); ctx.arc(x, y, rr, 0, 7); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+const flowDots = (t, x1, y1, x2, y2, o) => flowAlong(t, f => [lerp(x1, x2, f), lerp(y1, y2, f)], o);
+const flowArc = (t, cx, cy, R, a0, a1, o) => flowAlong(t, f => { const a = lerp(a0, a1, f); return [cx + R * Math.cos(a), cy + R * Math.sin(a)]; }, o);
+
+const cv = document.getElementById('c');
+cv.width = W; cv.height = H;
+document.getElementById('stage').style.cssText += `width:${W}px;height:${H}px`;
+const ctx = cv.getContext('2d', { willReadFrequently: true });
+
+// ===== SCENE (edit): draw(t) must depend ONLY on t =====
+function draw(t) {
+  bg();
+  txt('The ReAct agent loop', 90, 140, 64, 800);
+  txt('Reason + Act, repeated until the goal is met.  (Yao et al., 2022)', 90, 192, 27, 400, C.muted);
+
+  const cx = 412, cy = 650, R = 250, n = 3;
+  const ang = i => -Math.PI / 2 + i * 2 * Math.PI / n;      // Thought top, Action right, Observation left
+  const P = i => [cx + R * Math.cos(ang(i)), cy + R * Math.sin(ang(i))];
+  const nodes = [['Thought', 'plan the next step'], ['Action', 'call a tool'], ['Observation', 'read the result']];
+  const cw = 256, ch = 112;
+  const out = seg(t, 6.6, 7.7);
+
+  // story clock: 2 laps (2.2 to 5.5), then exit to the answer (5.5 to 6.6)
+  const LAP = 1.65, lapT = clamp(t - 2.2, 0, 2 * LAP - 1e-6);
+  const inLoop = t >= 2.2 && t < 5.5, exiting = t >= 5.5 && t < 6.6;
+  const u = (lapT / LAP) % 1, lapNo = Math.floor(lapT / LAP) + 1;
+  const active = inLoop ? Math.floor(u * n) : (exiting ? 0 : -1);
+  const ha = holdAlpha(t);
+
+  // ring arcs
+  const m = 0.52;
+  for (let i = 0; i < n; i++) {
+    const d = seg(t, 0.8 + i * 0.35, 1.2 + i * 0.35) * (1 - out);
+    if (d <= 0) continue;
+    const a0 = ang(i) + m, a1f = ang(i + 1) - m, a1 = lerp(a0, a1f, d);
+    ctx.strokeStyle = C.muted; ctx.lineWidth = 5; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.arc(cx, cy, R, a0, a1); ctx.stroke();
+    if (d > 0.97) arrowHead(cx + R * Math.cos(a1), cy + R * Math.sin(a1), a1 + Math.PI / 2, C.muted, 20);
+    if (d > 0.97) flowArc(t, cx, cy, R, a0 + 0.04, a1f - 0.12, { n: 3, period: 2, r: 6,
+      boost: inLoop && i === active ? ha : 0 });
+  }
+  // token travelling the ring during the loop (hidden under cards when it reaches them)
+  if (inLoop) {
+    const a = ang(0) + u * 2 * Math.PI;
+    ctx.globalAlpha = ha; ctx.fillStyle = C.accent;
+    ctx.beginPath(); ctx.arc(cx + R * Math.cos(a), cy + R * Math.sin(a), 12, 0, 7); ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+
+  // exit arrow: Thought -> Final answer
+  const [tx, ty] = P(0);
+  const ex0 = tx + cw / 2 + 14, ex1 = 744, ey = ty;
+  const ed = seg(t, 1.7, 2.15) * (1 - out);
+  const ea = seg(t, 5.5, 5.75) * (1 - seg(t, 6.35, 6.6));   // exit highlight
+  if (ed > 0) {
+    partLine(ex0, ey, ex1 - 10, ey, ed, ea > 0.5 ? C.accent : C.muted, 5);
+    if (ed > 0.97) arrowHead(ex1, ey, 0, ea > 0.5 ? C.accent : C.muted, 20);
+    ctx.globalAlpha = ed; txt('goal met?', (ex0 + ex1) / 2, ey - 22, 24, 600, ea > 0.5 ? C.accent : C.muted, 'center'); ctx.globalAlpha = 1;
+    flowDots(t, ex0 + 6, ey, ex1 - 18, ey, { n: 3, period: 1, r: 6, alpha: ea, boost: ea });
+  }
+
+  // cards
+  const drawCard = (x, y, title, sub, on, p, accentFill) => {
+    ctx.globalAlpha = p;
+    const yy = y + (1 - p) * 20;
+    card(x - cw / 2, yy - ch / 2, cw, ch, 22, on ? C.accent : C.line, on ? 4 : 1.5);
+    txt(title, x, yy - 4, 36, 800, on ? C.accent : C.ink, 'center');
+    txt(sub, x, yy + 36, 25, 400, C.muted, 'center');
+    ctx.globalAlpha = 1;
+  };
+  nodes.forEach(([a, b], i) => {
+    const p = stag(t, i, 0.2, 0.6, 0.3) * (1 - stag(t, n - 1 - i, 6.6, 7.2, 0.1));
+    if (p <= 0) return;
+    const [x, y] = P(i);
+    drawCard(x, y, a, b, ha > 0.4 && i === active, p);
+  });
+  const ap = seg(t, 1.6, 2.0) * (1 - seg(t, 6.6, 7.2));
+  if (ap > 0) drawCard(ex1 + 8 + cw / 2, ey, 'Final answer', 'returned to user', ea > 0.5, ap);
+
+  // centre: iteration counter
+  const ca = (inLoop || exiting) ? ha : 0;
+  if (ca > 0) {
+    ctx.globalAlpha = ca;
+    txt(exiting ? 'loop ends' : 'iteration', cx, cy - 6, 26, 500, C.muted, 'center');
+    txt(exiting ? 'done' : String(lapNo), cx, cy + 56, 64, 800, exiting ? C.accent : C.accent2, 'center');
+    ctx.globalAlpha = 1;
+  }
+  // footnote
+  txt('Each lap = one Thought, one tool call, one Observation.', 90, 1010, 26, 400, C.muted);
+}
+
+// ===== CLOCK (keep) =====
+// seek(s) draws the exact frame at s seconds. draw(0) and draw(DURATION) must be identical.
+window.seek = s => draw(clamp(s, 0, DURATION));
+window.DURATION = DURATION; window.W = W; window.H = H;
+window.ready = document.fonts.ready.then(() => { window.seek(0); return true; });
+if (!location.search.includes('render')) {
+  const t0 = performance.now();
+  (function loop() { window.seek(((performance.now() - t0) / 1000) % DURATION); requestAnimationFrame(loop); })();
+}
+</script>
+</body>
+</html>
